@@ -14,12 +14,13 @@ all its colours come from the active NIRUX theme.
 
 It also makes the NIRUX music: eleven original chiptunes in minor keys,
 between dark ambient, the C64 sound (fast arpeggios, pulse bass, vibrato and
-echo) and calm pieces in the spirit of Erik Satie, and Satie himself:
-Gymnopédie No. 1 by Erik Satie (1888, public domain), arranged for NIRUX.
+echo) and calm pieces in the spirit of Erik Satie, and two arrangements:
+Gymnopédie No. 1 by Erik Satie (1888, public domain) and "O helga natt",
+Cantique de Noël by Adolphe Adam (1847, public domain).
 They are written as notes in Rust and rendered by a small SID-like
 synthesizer, so every release builds the same music from source. NIRUX
 installs them in `~/.local/share/nirux/music/` as `nirux-1-ginnungagap.ogg`
-to `nirux-12-gymnopedie.ogg`, and they are the default pause music of
+to `nirux-13-ohelganatt.ogg`, and they are the default pause music of
 NIRULOCK and the NIRUSCREENSAVER music scenes.
 
 ## Use
@@ -62,6 +63,7 @@ the keyboard the lock needs.
 | 10 | Ragnarok | C sharp minor, 96 BPM: a heartbeat, a climax and a collapse into wind |
 | 11 | Gimle | A minor, 64 BPM: a calm, hopeful close that ends on a major chord |
 | 12 | Gymnopédie | D major, 3/4 at 70 BPM: Erik Satie's Gymnopédie No. 1 for three SID voices, looped |
+| 13 | O helga natt | E flat major, 12/8 at 54: Adolphe Adam's Cantique de Noël for three SID voices, looped |
 
 Gymnopédie No. 1 by Erik Satie (1888, public domain), arranged for NIRUX.
 The arrangement is written from the score: a soft triangle bass on the first
@@ -75,6 +77,19 @@ Its tags are title `Gymnopedie No. 1`, artist `Erik Satie`, album
 `NIRUX music`, track 12, and a comment that it is a NIRUX chiptune
 arrangement; the other songs carry artist `NIRUX`. It has no demo of its own
 (it was made for the Erik Satie lock layout of NIRULOCK).
+
+"O helga natt" is Cantique de Noël by Adolphe Adam (1847, public domain),
+known in Swedish as O helga natt and sung on Swedish radio by Jussi
+Björling. The arrangement is written from the score, in E flat major and
+12/8: a triangle bass on every dotted half, Adam's broken triplet chords on
+a soft filtered pulse the first time and one shimmering arpeggio the second
+time, and the melody on a triangle (then a warm pulse) with a delayed
+vibrato and a quiet echo. The low-pass filter opens for "Fall on your
+knees" and closes again, and the file loops without a seam like
+Gymnopédie. Its tags are title `O helga natt`, artist `Adolphe Adam`, album
+`NIRUX music`, track 13 and a comment that it is a NIRUX chiptune
+arrangement. It has no demo of its own: it is the pause music of the
+NIRULOCK `jussi` layout, a 1950s radio broadcast.
 
 ## Adding a demo or a song
 

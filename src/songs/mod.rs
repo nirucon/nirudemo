@@ -1,6 +1,7 @@
 //! The NIRUX music: eleven original chiptunes in minor keys, between dark
-//! ambient, the C64 sound of the 1980s and calm, Satie-like pieces, and an
-//! arrangement of Erik Satie's Gymnopedie No. 1 in the SID sound. Each is
+//! ambient, the C64 sound of the 1980s and calm, Satie-like pieces, and
+//! arrangements of Erik Satie's Gymnopedie No. 1 and Adolphe Adam's Cantique
+//! de Noel ("O helga natt") in the SID sound. Each is
 //! installed as `nirux-N-key.ogg` and plays in the lock and the screensaver;
 //! a demo may use one as its soundtrack.
 //!
@@ -23,6 +24,7 @@ mod s09_vanaheim;
 mod s10_ragnarok;
 mod s11_gimle;
 pub mod s12_gymnopedie;
+pub mod s13_ohelganatt;
 
 pub struct Song {
     pub number: u32,
@@ -110,6 +112,7 @@ pub fn all() -> Vec<Song> {
         s10_ragnarok::song(),
         s11_gimle::song(),
         s12_gymnopedie::song(),
+        s13_ohelganatt::song(),
     ]
 }
 
@@ -719,12 +722,12 @@ mod tests {
     #[test]
     fn every_song_is_unique_and_sane() {
         let songs = all();
-        assert_eq!(songs.len(), 12);
+        assert_eq!(songs.len(), 13);
         for (i, s) in songs.iter().enumerate() {
             assert_eq!(s.number as usize, i + 1);
             assert!(s.key.bytes().all(|b| b.is_ascii_lowercase()), "{}", s.key);
             assert!(
-                s.length > 60.0 && s.length < 240.0,
+                s.length > 60.0 && s.length < 260.0,
                 "{} is {} s",
                 s.key,
                 s.length
@@ -740,6 +743,7 @@ mod tests {
         assert_eq!(find("1").unwrap().key, "ginnungagap");
         assert_eq!(find("Gimle").unwrap().number, 11);
         assert_eq!(find("12").unwrap().key, "gymnopedie");
+        assert_eq!(find("13").unwrap().key, "ohelganatt");
         assert_eq!(find("1").unwrap().tags(), ("Ginnungagap", "NIRUX", ""));
     }
 }

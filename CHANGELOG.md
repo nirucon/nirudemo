@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 (2026-12-05)
+
+- Song 13, "O helga natt": Cantique de Noël by Adolphe Adam (1847, public
+  domain), the Christmas song Jussi Björling made his own, arranged for NIRUX
+  in the SID sound. E flat major in 12/8: a triangle bass, Adam's broken
+  triplet chords on a filtered pulse the first time and one shimmering
+  arpeggio the second time, a lead with delayed vibrato and a quiet echo,
+  and a low-pass filter that opens for "Fall on your knees". It is
+  `nirux-13-ohelganatt.ogg` in the music archive, tagged title
+  `O helga natt`, artist `Adolphe Adam`, track 13, about four minutes, and it
+  loops without a seam. It has no demo of its own: it was made for the
+  NIRULOCK `jussi` layout, where it is the pause music.
+
 ## 0.2.0
 
 - Song 12, "Gymnopédie": Gymnopédie No. 1 by Erik Satie (1888, public

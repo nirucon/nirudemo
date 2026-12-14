@@ -21,10 +21,10 @@ jobs:
           cargo build --release --locked --target x86_64-unknown-linux-musl
           sh tests/smoke.sh target/x86_64-unknown-linux-musl/release/nirudemo
   msrv:
-    name: MSRV (Rust 1.75)
+    name: MSRV (Rust 1.85, as NIRUKIT)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.75
+      - uses: dtolnay/rust-toolchain@1.85
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked

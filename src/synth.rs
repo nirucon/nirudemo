@@ -1,8 +1,12 @@
 //! A small synthesizer in the spirit of the C64 SID: pulse with moving pulse
 //! width, triangle, saw and pitched noise, an ADSR envelope, a resonant
-//! filter, arpeggios, vibrato, slides and pitch drops. A song is a list of
-//! notes; every note is rendered on its own and mixed, then a dark delay and
-//! a reverb are added. The output is deterministic: the same song always
+//! filter, arpeggios, vibrato, slides and pitch drops, and a wave table that
+//! switches the waveform during a note (the C64 way to make drums out of
+//! noise and a falling pulse). A song is a list of notes; every note is
+//! rendered on its own and mixed, then a dark delay and a reverb are added.
+//! A note can be cut short ([`Note::cut`]): a song that keeps to three
+//! voices like the SID cuts each note where the next one on its voice
+//! starts. The output is deterministic: the same song always
 //! renders to the same samples.
 
 use std::f32::consts::PI;
@@ -61,6 +65,11 @@ pub struct Inst {
     pub send: f32,
     /// Cutoff multiplier over the song (absolute seconds), for long sweeps.
     pub auto: Auto,
+    /// A wave table: `(until, wave, semitones)` steps from the note's start.
+    /// Until `until` seconds into the note it sounds `wave`, `semitones`
+    /// away from its pitch; after the last step, [`Inst::wave`]. Empty (the
+    /// default) means `wave` throughout.
+    pub table: &'static [(f32, Wave, f32)],
 }
 
 impl Default for Inst {
@@ -88,6 +97,7 @@ impl Default for Inst {
             pan: 0.0,
             send: 0.2,
             auto: unity(),
+            table: &[],
         }
     }
 }
@@ -104,6 +114,10 @@ pub struct Note {
     pub arp: Vec<f32>,
     pub slide_from: Option<f32>,
     pub slide_time: f32,
+    /// Silence the note this many seconds after its start, release or not
+    /// (with a short fade so it does not click), as the SID does when the
+    /// next note on the voice begins. `None`: the note rings out.
+    pub cut: Option<f32>,
 }
 
 impl Note {
@@ -117,6 +131,7 @@ impl Note {
             arp: Vec::new(),
             slide_from: None,
             slide_time: 0.0,
+            cut: None,
         }
     }
 }
@@ -132,6 +147,9 @@ fn polyblep(t: f32, dt: f32) -> f32 {
         0.0
     }
 }
+
+/// Samples over which a cut note fades out (1.5 ms).
+const CUT_FADE: usize = 72;
 
 fn env_gate(inst: &Inst, tt: f32) -> f32 {
     let a = inst.attack.max(0.001);
@@ -149,7 +167,11 @@ fn env_gate(inst: &Inst, tt: f32) -> f32 {
 /// where it overlaps the buffers.
 fn render_note(inst: &Inst, note: &Note, origin: f32, dry: &mut [[f32; 2]], wet: &mut [f32]) {
     let start = ((note.t - origin) * SRF).floor() as i64;
-    let total = ((note.dur + inst.release) * SRF) as usize;
+    let mut total = ((note.dur + inst.release) * SRF) as usize;
+    let cut = note.cut.map(|c| (c.max(0.0) * SRF) as usize);
+    if let Some(c) = cut {
+        total = total.min(c);
+    }
     let level_at_release = env_gate(inst, note.dur);
     let angle = (inst.pan.clamp(-1.0, 1.0) + 1.0) * PI / 4.0;
     let (gl, gr) = (angle.cos(), angle.sin());
@@ -167,12 +189,27 @@ fn render_note(inst: &Inst, note: &Note, origin: f32, dry: &mut [[f32; 2]], wet:
         }
         let tt = i as f32 / SRF;
         let tabs = note.t + tt;
-        let e = if tt < note.dur {
+        let mut e = if tt < note.dur {
             env_gate(inst, tt)
         } else {
             level_at_release * (1.0 - (tt - note.dur) / inst.release.max(0.001)).max(0.0)
         };
+        if let Some(c) = cut {
+            let left = c - i;
+            if left < CUT_FADE {
+                e *= left as f32 / CUT_FADE as f32;
+            }
+        }
         let mut m = note.midi;
+        let mut wave = inst.wave;
+        let mut table_offset = None;
+        for &(until, w, semitones) in inst.table {
+            if tt < until {
+                wave = w;
+                table_offset = Some(semitones);
+                break;
+            }
+        }
         if let Some(from) = note.slide_from {
             if tt < note.slide_time {
                 m = from + (note.midi - from) * (tt / note.slide_time);
@@ -188,6 +225,9 @@ fn render_note(inst: &Inst, note: &Note, origin: f32, dry: &mut [[f32; 2]], wet:
         if inst.drop > 0.0 {
             m -= inst.drop * (1.0 - (-tt / inst.drop_time).exp());
         }
+        if let Some(semitones) = table_offset {
+            m += semitones;
+        }
         let f = 440.0 * 2f32.powf((m - 69.0) / 12.0);
         let dt = (f / SRF).min(0.49);
         phase += dt;
@@ -195,7 +235,7 @@ fn render_note(inst: &Inst, note: &Note, origin: f32, dry: &mut [[f32; 2]], wet:
         if wrapped {
             phase -= 1.0;
         }
-        let s = match inst.wave {
+        let s = match wave {
             Wave::Pulse => {
                 let pw = (inst.pw + inst.pwm_depth * (2.0 * PI * inst.pwm_rate * tabs).sin())
                     .clamp(0.05, 0.95);

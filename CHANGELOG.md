@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.4.0 (2026-12-14)
+
+- Demo 1 is now "NIRUX - DEMO I - THE EPIC WM" (key `epic-wm`), the
+  default demo (`nirudemo`, Super+Alt+D, `demo` in the launcher). Binary
+  rain in the theme colours falls into the chrome NIRUX logo of NIRULOCK and
+  NIRUSCREENSAVER (from `nirukit::chrome`, one source for the logo), then
+  copper bars and a sheen across the logo, a starfield and a sine scroller
+  ("NIRUX, A MINIMAL X11 DESKTOP" and the greetings) with the logo bouncing
+  on the beat, a build with a snare roll and a flash on the key change, and
+  a finale with the title card and a fade to black where the music loops.
+  All of it follows the sections and drums of its music.
+- Song 14, "Bifröst": the NIRUX signature tune, an original piece in the
+  style of the C64 game music of the mid 1980s for strictly three SID
+  voices (lead with delayed vibrato and slides, bouncing pulse bass with
+  octave jumps, fast arpeggios through a filter sweep, drums made by wave
+  switching on the bass and arpeggio voices). E minor at 140 BPM with a key
+  change up to F sharp minor, about three minutes, looped without a seam.
+  It is `nirux-14-bifrost.ogg` in the music archive, tagged title
+  `Bifröst`, artist `NIRUX`, track 14.
+- The Ginnungagap demo is retired (its song, `nirux-1-ginnungagap.ogg`,
+  stays and still plays in the lock and the screensaver). `nirudemo
+  ginnungagap` plays demo 1 with a short note instead of failing.
+- The synthesizer can cut a note where the next one on its voice begins
+  (`Note::cut`) and switch waves during a note (`Inst::table`). Songs 1 to
+  13 render to exactly the same samples as before.
+- The frame has full-colour pixels over its levels (`Frame::paint`), and
+  demos get the theme palette in their context.
+- `NIRUDEMO_TRACE=FILE` writes the frame times, for measuring frame pacing.
+- Rust 1.85 or later (NIRUKIT's baseline).
+
 ## 0.3.0 (2026-12-05)
 
 - Song 13, "O helga natt": Cantique de Noël by Adolphe Adam (1847, public

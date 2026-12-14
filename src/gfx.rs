@@ -46,7 +46,14 @@ impl Ramp {
 pub struct Frame {
     pub px: Vec<u8>,
     pub z: Vec<f32>,
+    /// Full-colour pixels drawn over the levels (the chrome NIRUX logo,
+    /// which has its own colours from the theme): `0` for none, else
+    /// [`OVER`] | `0xRRGGBB`.
+    pub rgb: Vec<u32>,
 }
+
+/// Marks a pixel of [`Frame::rgb`] as set.
+pub const OVER: u32 = 0x0100_0000;
 
 impl Default for Frame {
     fn default() -> Self {
@@ -59,12 +66,31 @@ impl Frame {
         Frame {
             px: vec![0; W * H],
             z: vec![f32::INFINITY; W * H],
+            rgb: vec![0; W * H],
         }
     }
 
     pub fn clear(&mut self, level: u8) {
         self.px.fill(level);
         self.z.fill(f32::INFINITY);
+        self.rgb.fill(0);
+    }
+
+    /// A full-colour pixel over the levels.
+    pub fn paint(&mut self, x: i32, y: i32, rgb: u32) {
+        if x >= 0 && y >= 0 && (x as usize) < W && (y as usize) < H {
+            self.rgb[y as usize * W + x as usize] = OVER | (rgb & 0xff_ffff);
+        }
+    }
+
+    /// The colour of pixel `i`: its full colour, or its level on `ramp`.
+    pub fn colour(&self, i: usize, ramp: &Ramp) -> u32 {
+        let o = self.rgb[i];
+        if o & OVER != 0 {
+            o & 0xff_ffff
+        } else {
+            ramp.rgb[self.px[i] as usize]
+        }
     }
 
     /// Keep the brighter of the pixel and `level`.
@@ -87,6 +113,12 @@ impl Frame {
         if k < 1.0 {
             for p in &mut self.px {
                 *p = (*p as f32 * k) as u8;
+            }
+            for o in &mut self.rgb {
+                if *o & OVER != 0 {
+                    let ch = |s: u32| ((((*o >> s) & 0xff) as f32 * k) as u32) << s;
+                    *o = OVER | ch(16) | ch(8) | ch(0);
+                }
             }
         }
     }
@@ -150,8 +182,8 @@ impl Frame {
     pub fn to_bgrx(&self, ramp: &Ramp, out: &mut Vec<u8>) {
         out.clear();
         out.reserve(W * H * 4);
-        for &p in &self.px {
-            out.extend_from_slice(&ramp.rgb[p as usize].to_le_bytes());
+        for i in 0..W * H {
+            out.extend_from_slice(&self.colour(i, ramp).to_le_bytes());
         }
     }
 }
@@ -238,7 +270,16 @@ mod tests {
         f.triangle([10.0, 10.0, 2.0], [50.0, 10.0, 2.0], [10.0, 50.0, 2.0], 7);
         assert_eq!(f.px[20 * W + 20], 99, "the nearer triangle stays");
         let mut out = Vec::new();
-        f.to_bgrx(&Ramp::new(&Palette::default()), &mut out);
+        let ramp = Ramp::new(&Palette::default());
+        f.to_bgrx(&ramp, &mut out);
         assert_eq!(out.len(), W * H * 4);
+        // A painted pixel shows its own colour, and fades with the rest.
+        f.paint(1, 0, 0x88c0d0);
+        assert_eq!(f.colour(1, &ramp), 0x88c0d0);
+        assert_eq!(f.colour(0, &ramp), ramp.rgb[f.px[0] as usize]);
+        f.dim(0.5);
+        assert_eq!(f.colour(1, &ramp), 0x446068);
+        f.clear(0);
+        assert_eq!(f.colour(1, &ramp), 0);
     }
 }

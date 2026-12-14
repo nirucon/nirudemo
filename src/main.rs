@@ -96,7 +96,11 @@ fn main() {
                 let out = it.next().unwrap_or_else(|| "still.ppm".into());
                 let info =
                     demos::find(it.next().as_deref()).unwrap_or_else(|| fail("no such demo"));
-                let mut demo = (info.make)(&demos::Context { host: host_name() });
+                let palette = theme::load();
+                let mut demo = (info.make)(&demos::Context {
+                    host: host_name(),
+                    palette,
+                });
                 let mut frame = gfx::Frame::new();
                 let mut k = 0.0;
                 while k <= t {
@@ -104,10 +108,10 @@ fn main() {
                     k += 1.0 / FPS;
                 }
                 demo.draw(&mut frame, t);
-                let ramp = gfx::Ramp::new(&theme::load());
+                let ramp = gfx::Ramp::new(&palette);
                 let mut ppm = format!("P6 {} {} 255\n", gfx::W, gfx::H).into_bytes();
-                for &p in &frame.px {
-                    let c = ramp.rgb[p as usize];
+                for i in 0..gfx::W * gfx::H {
+                    let c = frame.colour(i, &ramp);
                     ppm.extend_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8]);
                 }
                 std::fs::write(&out, ppm).unwrap_or_else(|e| fail(&e.to_string()));
@@ -130,6 +134,14 @@ fn main() {
                 fail(&format!("unknown option {other}\n{}", usage()))
             }
             other => args.which = Some(other.to_string()),
+        }
+    }
+    if let Some(w) = args.which.as_deref().filter(|w| demos::retired(w)) {
+        if let Some(first) = demos::find(None) {
+            eprintln!(
+                "nirudemo: {w:?} is no longer a demo; playing {}",
+                first.title
+            );
         }
     }
     let Some(info) = demos::find(args.which.as_deref()) else {
@@ -608,8 +620,12 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
     if screen.own_window {
         screen.grab()?;
     }
-    let ramp = gfx::Ramp::new(&theme::load());
-    let ctx = demos::Context { host: host_name() };
+    let palette = theme::load();
+    let ramp = gfx::Ramp::new(&palette);
+    let ctx = demos::Context {
+        host: host_name(),
+        palette,
+    };
     let mut demo = (info.make)(&ctx);
     let song = songs::all().into_iter().find(|s| s.number == info.song);
     let music = song
@@ -620,6 +636,13 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
     let mut bytes = Vec::new();
     let period = Duration::from_secs_f32(1.0 / FPS);
     let mut lock_check = Instant::now();
+    // NIRUDEMO_TRACE=FILE: one line per frame with the time it reached the
+    // X server, how long the frame took from the start of drawing until
+    // then, and how long the drawing alone took (microseconds), for
+    // measuring frame pacing.
+    let trace_file = std::env::var_os("NIRUDEMO_TRACE").map(PathBuf::from);
+    let mut trace: Vec<(u128, u128, u128)> = Vec::new();
+    let traced = Instant::now();
     'outer: loop {
         let start = Instant::now();
         let _player = if silent {
@@ -662,9 +685,16 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
                 }
                 break 'outer;
             }
+            let drawing = Instant::now();
             demo.draw(&mut frame, t);
             frame.to_bgrx(&ramp, &mut bytes);
+            let drawn = drawing.elapsed().as_micros();
             screen.show(&bytes)?;
+            if trace_file.is_some() {
+                screen.conn.get_input_focus()?.reply()?;
+                let took = drawing.elapsed().as_micros();
+                trace.push((traced.elapsed().as_micros(), took, drawn));
+            }
             next += period;
             let now = Instant::now();
             if next > now {
@@ -673,6 +703,13 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
                 next = now;
             }
         }
+    }
+    if let Some(path) = trace_file {
+        let text: String = trace
+            .iter()
+            .map(|(at, took, drawn)| format!("{at} {took} {drawn}\n"))
+            .collect();
+        std::fs::write(path, text)?;
     }
     Ok(())
 }

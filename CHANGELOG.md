@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 (2026-12-14)
+
+- A demo you start yourself (`nirudemo`, Super+Alt+D, the launcher) plays
+  its music even while Do Not Disturb is on: DND is for notifications, not
+  for something you asked for. The screensaver scene (`--into`) still stays
+  silent while DND is on, and `--silent` still turns the music off.
+
 ## 0.4.0 (2026-12-14)
 
 - Demo 1 is now "NIRUX - DEMO I - THE EPIC WM" (key `epic-wm`), the

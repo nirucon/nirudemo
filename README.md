@@ -40,7 +40,10 @@ In NIRUX the demo is also on `Super+Alt+D`, on `demo` in the launcher
 (`Super+P`), and in the launcher's Demos view (`nirulauncher --demos`).
 
 The music plays with `pw-play`, `ffplay` or `mpv`, whichever is installed
-first. It stays off with `--silent` and while Do Not Disturb is on. When a
+first. It stays off with `--silent`. A demo you start yourself (`nirudemo`,
+`Super+Alt+D`, the launcher) plays its music even while Do Not Disturb is
+on, since DND is for notifications; the screensaver scene (`--into`) stays
+silent while DND is on. When a
 NIRULOCK starts on the same display, the demo ends at once, so it never holds
 the keyboard the lock needs.
 

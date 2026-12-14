@@ -7,9 +7,11 @@
 //! - `nirudemo --list` and `--songs` list the demos and the music.
 //!
 //! The music is `~/.local/share/nirux/music/nirux-N-key.ogg`, played with
-//! pw-play (or ffplay or mpv). It stays off with `--silent` or while Do Not
-//! Disturb is on. The demo ends at once when a NIRULOCK starts, so it never
-//! holds the keyboard a lock needs.
+//! pw-play (or ffplay or mpv). It stays off with `--silent`. A demo you start
+//! yourself plays its music even while Do Not Disturb is on (DND is for
+//! notifications); the screensaver scene (`--into`) stays silent under DND.
+//! The demo ends at once when a NIRULOCK starts, so it never holds the
+//! keyboard a lock needs.
 
 use nirudemo::{demos, gfx, songs, theme};
 use std::os::unix::process::CommandExt;
@@ -193,6 +195,15 @@ fn which(name: &str) -> Option<PathBuf> {
             use std::os::unix::fs::PermissionsExt;
             std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
         })
+}
+
+/// Whether the music stays off. `--silent` always silences it. Do Not
+/// Disturb only silences the screensaver scene (`--into`): a demo the user
+/// started on purpose (`nirudemo`, Super+Alt+D, the launcher) plays its
+/// music, because DND is for notifications, not for what the user asked for.
+/// `dnd` is only asked when it matters.
+fn music_off(args: &Args, dnd: impl FnOnce() -> bool) -> bool {
+    args.silent || (args.into.is_some() && dnd())
 }
 
 /// True when `nirunotify --dnd status` says Do Not Disturb is on. A missing
@@ -631,7 +642,7 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
     let music = song
         .map(|s| music_dir().join(s.file_name()))
         .filter(|p| p.is_file());
-    let silent = args.silent || dnd_on();
+    let silent = music_off(args, dnd_on);
     let mut frame = gfx::Frame::new();
     let mut bytes = Vec::new();
     let period = Duration::from_secs_f32(1.0 / FPS);
@@ -712,4 +723,41 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
         std::fs::write(path, text)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(into: Option<u32>, silent: bool) -> Args {
+        Args {
+            into,
+            looped: false,
+            silent,
+            which: None,
+        }
+    }
+
+    #[test]
+    fn an_explicit_start_plays_music_under_dnd() {
+        assert!(!music_off(&args(None, false), || true));
+        assert!(!music_off(&args(None, false), || false));
+    }
+
+    #[test]
+    fn an_explicit_start_does_not_ask_for_dnd() {
+        assert!(!music_off(&args(None, false), || panic!("asked for DND")));
+    }
+
+    #[test]
+    fn the_screensaver_scene_is_silent_under_dnd() {
+        assert!(music_off(&args(Some(7), false), || true));
+        assert!(!music_off(&args(Some(7), false), || false));
+    }
+
+    #[test]
+    fn silent_always_wins() {
+        assert!(music_off(&args(None, true), || false));
+        assert!(music_off(&args(Some(7), true), || false));
+    }
 }

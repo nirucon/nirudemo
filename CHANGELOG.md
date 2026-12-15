@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0 (2026-12-15)
+
+### Changed
+
+- The demo keeps its even 50 frames a second on a slow CPU: each frame is
+  drawn one frame ahead for its own deadline and reaches the X server
+  through shared memory (MIT-SHM, NIRUKIT 0.14.0 `paint::Upload`); at the
+  deadline only the scaled copy to the screen is left. Deadlines stay
+  absolute. Measured in a private Xvfb with the CPU held to 25 % of a core:
+  late frames 27 to 0, frame interval sd 2.05 to 0.61 ms; at 5 %: late
+  frames 121 to 52; wakeups about 155 to 105 a second. A remote display, a
+  server without MIT-SHM or `NIRU_NO_SHM=1` gets exactly the old path. Same
+  pixels.
+- `NIRUDEMO_FRAMES=N` (tests only) draws frame k at k/50 s and holds frame N.
+
 ## 0.4.1 (2026-12-14)
 
 - A demo you start yourself (`nirudemo`, Super+Alt+D, the launcher) plays

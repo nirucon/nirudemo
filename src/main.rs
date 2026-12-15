@@ -14,6 +14,7 @@
 //! keyboard a lock needs.
 
 use nirudemo::{demos, gfx, songs, theme};
+use nirukit::retro::paint;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -571,6 +572,11 @@ impl Screen {
             self.depth,
             bgrx,
         )?;
+        self.present()
+    }
+
+    /// Scale the frame on the pixmap onto every area and send it.
+    fn present(&self) -> Res<()> {
         for &(x, y, w, h) in &self.areas {
             let scale = (w as f32 / gfx::W as f32).min(h as f32 / gfx::H as f32);
             let dw = (gfx::W as f32 * scale) as u16;
@@ -624,6 +630,35 @@ impl Drop for Screen {
     }
 }
 
+impl nirukit::retro::Surface for Screen {
+    fn conn(&self) -> &RustConnection {
+        &self.conn
+    }
+    fn gc(&self) -> Gcontext {
+        self.gc
+    }
+    fn back(&self) -> Pixmap {
+        self.pixmap
+    }
+    fn depth(&self) -> u8 {
+        self.depth
+    }
+}
+
+/// Whether frames may go through MIT-SHM ([`paint::Upload`]): not with
+/// `NIRU_NO_SHM`, and only on a server with this machine's byte order (the
+/// plain path sends the frame's bytes as they are, so a server with
+/// another order keeps exactly that path). A server that refuses to attach
+/// a segment (a remote display) is found at the first frame.
+fn shm_wanted(c: &RustConnection) -> bool {
+    let ours = if cfg!(target_endian = "big") {
+        ImageOrder::MSB_FIRST
+    } else {
+        ImageOrder::LSB_FIRST
+    };
+    std::env::var_os("NIRU_NO_SHM").is_none() && c.setup().image_byte_order == ours
+}
+
 /// `NIRUDEMO_FRAMES`: the number of frames to draw before holding the
 /// last one (tests).
 fn still_frames() -> Option<u32> {
@@ -664,6 +699,13 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
     let silent = music_off(args, dnd_on);
     let mut frame = gfx::Frame::new();
     let mut bytes = Vec::new();
+    // With MIT-SHM each frame is drawn one frame ahead, for its own
+    // deadline, and put on the pixmap through a shared segment; at the
+    // deadline only the scaling copy to the window is left. Without it
+    // every frame is drawn and sent at its deadline as before.
+    let mut img = paint::Img::new(gfx::W as i32, gfx::H as i32, 0);
+    let mut upload = paint::Upload::new();
+    let mut shm = shm_wanted(&screen.conn);
     let period = Duration::from_secs_f32(1.0 / FPS);
     let mut lock_check = Instant::now();
     // NIRUDEMO_TRACE=FILE: one line per frame with the time it reached the
@@ -686,6 +728,10 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
             music.as_ref().and_then(Player::start)
         };
         let mut next = start;
+        // MIT-SHM: the frame for `next` is on the pixmap already (drawn
+        // ahead), with the moment its drawing started and its drawing
+        // time.
+        let mut ready: Option<(Instant, u128)> = None;
         loop {
             if STOP.load(Ordering::SeqCst) {
                 break 'outer;
@@ -699,9 +745,19 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
                     }
                     Event::DestroyNotify(e) if e.window == screen.win => break 'outer,
                     Event::ConfigureNotify(e) if e.window == screen.win => {
-                        screen.find_areas(root)?
+                        screen.find_areas(root)?;
+                        if ready.is_some() {
+                            screen.present()?;
+                        }
                     }
-                    Event::Expose(_) => screen.clear_all()?,
+                    Event::Expose(_) => {
+                        screen.clear_all()?;
+                        // The frame drawn ahead, a little early, rather
+                        // than black until its deadline.
+                        if ready.is_some() {
+                            screen.present()?;
+                        }
+                    }
                     Event::Error(e) => eprintln!("nirudemo: X error {e:?}"),
                     _ => {}
                 }
@@ -712,6 +768,75 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
                     eprintln!("nirudemo: a lock started; the demo ends");
                     break 'outer;
                 }
+            }
+            if shm {
+                // The frame for the deadline `next`, unless drawn ahead.
+                let (drawing, drawn) = match ready.take() {
+                    Some(r) => r,
+                    None => {
+                        let t = match frames {
+                            Some(_) => shown as f32 / FPS,
+                            None => next.saturating_duration_since(start).as_secs_f32(),
+                        };
+                        if t >= info.seconds {
+                            if args.looped {
+                                continue 'outer;
+                            }
+                            break 'outer;
+                        }
+                        let drawing = Instant::now();
+                        demo.draw(&mut frame, t);
+                        frame.to_rgb(&ramp, &mut img.px);
+                        upload.begin(&screen.conn)?;
+                        upload.put(&screen, 0, 0, &img, &[(0, 0, img.w, img.h)])?;
+                        if !upload.shared() {
+                            // No segment could be attached: this frame
+                            // went out with PutImage (the same pixels),
+                            // and every frame after it the plain way.
+                            shm = false;
+                        }
+                        (drawing, drawing.elapsed().as_micros())
+                    }
+                };
+                // Wait for the deadline to the microsecond, then only the
+                // copy to the window is left.
+                let now = Instant::now();
+                if next > now {
+                    std::thread::sleep(next - now);
+                }
+                screen.present()?;
+                if trace_file.is_some() {
+                    screen.conn.get_input_focus()?.reply()?;
+                    let took = drawing.elapsed().as_micros();
+                    trace.push((traced.elapsed().as_micros(), took, drawn));
+                }
+                shown += 1;
+                if frames.is_some_and(|n| shown >= n) {
+                    hold(&screen)?;
+                    break 'outer;
+                }
+                // Absolute deadlines: one late frame does not shift the
+                // ones after it; more than a frame late, the next one is
+                // due now.
+                let now = Instant::now();
+                next = next.max(now.checked_sub(period).unwrap_or(now)) + period;
+                if shm {
+                    // Draw the next frame now, for its deadline.
+                    let t = match frames {
+                        Some(_) => shown as f32 / FPS,
+                        None => next.saturating_duration_since(start).as_secs_f32(),
+                    };
+                    if t < info.seconds {
+                        let drawing = Instant::now();
+                        demo.draw(&mut frame, t);
+                        frame.to_rgb(&ramp, &mut img.px);
+                        upload.begin(&screen.conn)?;
+                        upload.put(&screen, 0, 0, &img, &[(0, 0, img.w, img.h)])?;
+                        screen.conn.flush()?;
+                        ready = Some((drawing, drawing.elapsed().as_micros()));
+                    }
+                }
+                continue;
             }
             let t = match frames {
                 Some(_) => shown as f32 / FPS,

@@ -178,6 +178,14 @@ impl Frame {
         }
     }
 
+    /// The frame as `0xRRGGBB` pixels, row by row (a MIT-SHM upload); the
+    /// same colours as [`Frame::to_bgrx`].
+    pub fn to_rgb(&self, ramp: &Ramp, out: &mut [u32]) {
+        for (i, o) in out.iter_mut().enumerate().take(W * H) {
+            *o = self.colour(i, ramp);
+        }
+    }
+
     /// The frame as 32-bit BGRX pixels (X11 ZPixmap, little endian).
     pub fn to_bgrx(&self, ramp: &Ramp, out: &mut Vec<u8>) {
         out.clear();

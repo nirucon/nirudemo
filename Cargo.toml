@@ -11,9 +11,9 @@ default-run = "nirudemo"
 x11rb = { version = "0.13", features = ["render", "randr"] }
 libc = "0.2"
 # The chrome NIRUX logo of NIRULOCK and NIRUSCREENSAVER (nirukit::chrome),
-# one source for every program that shows it. Only the plain colour
-# arithmetic of that module is used; no X layer, no fonts are drawn.
-nirukit = { git = "https://github.com/nirucon/nirukit", tag = "v0.13.0", default-features = false }
+# one source for every program that shows it, and the MIT-SHM frame upload
+# (nirukit::retro::paint::Upload, the `retro` feature). No fonts are drawn.
+nirukit = { git = "https://github.com/nirucon/nirukit", tag = "v0.14.0", default-features = false, features = ["retro"] }
 toml = "0.8"
 # Pinned when the baseline was Rust 1.75; it builds on the 1.85 baseline too.
 indexmap = "=2.7.1"

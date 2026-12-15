@@ -624,6 +624,25 @@ impl Drop for Screen {
     }
 }
 
+/// `NIRUDEMO_FRAMES`: the number of frames to draw before holding the
+/// last one (tests).
+fn still_frames() -> Option<u32> {
+    std::env::var("NIRUDEMO_FRAMES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|n| *n > 0)
+}
+
+/// Keep the last frame on the screen until a signal ends the demo.
+fn hold(screen: &Screen) -> Res<()> {
+    screen.conn.get_input_focus()?.reply()?;
+    while !STOP.load(Ordering::SeqCst) {
+        while screen.conn.poll_for_event()?.is_some() {}
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
+
 fn run(args: &Args, info: &demos::Info) -> Res<()> {
     let screen = Screen::open(args.into)?;
     let root = screen.conn.setup().roots[0].root;
@@ -654,6 +673,11 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
     let trace_file = std::env::var_os("NIRUDEMO_TRACE").map(PathBuf::from);
     let mut trace: Vec<(u128, u128, u128)> = Vec::new();
     let traced = Instant::now();
+    // NIRUDEMO_FRAMES=N, for tests: frame k is drawn for k / FPS seconds
+    // (not the clock) and the N-th frame stays on the screen, so two
+    // builds can be compared pixel for pixel.
+    let frames = still_frames();
+    let mut shown = 0u32;
     'outer: loop {
         let start = Instant::now();
         let _player = if silent {
@@ -689,7 +713,10 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
                     break 'outer;
                 }
             }
-            let t = start.elapsed().as_secs_f32();
+            let t = match frames {
+                Some(_) => shown as f32 / FPS,
+                None => start.elapsed().as_secs_f32(),
+            };
             if t >= info.seconds {
                 if args.looped {
                     continue 'outer;
@@ -705,6 +732,11 @@ fn run(args: &Args, info: &demos::Info) -> Res<()> {
                 screen.conn.get_input_focus()?.reply()?;
                 let took = drawing.elapsed().as_micros();
                 trace.push((traced.elapsed().as_micros(), took, drawn));
+            }
+            shown += 1;
+            if frames.is_some_and(|n| shown >= n) {
+                hold(&screen)?;
+                break 'outer;
             }
             next += period;
             let now = Instant::now();
